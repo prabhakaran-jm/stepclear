@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { getAccessToken } from '@/lib/auth'
+import { getAccessToken, ringFetch, RingApiError } from '@/lib/auth'
+import { upstreamError } from '@/lib/stream-utils'
 
 const DEVICE_ID = process.env.NEXT_PUBLIC_RING_DEVICE_ID
 const DEVICE_NAME = process.env.NEXT_PUBLIC_RING_DEVICE_NAME || 'Camera'
@@ -15,7 +16,7 @@ export async function GET() {
 
     // If device ID is configured (refresh token mode only), use it directly
     if (useConfiguredDevice) {
-      const statusRes = await fetch(`${API_BASE}/v1/devices/${DEVICE_ID}/status`, {
+      const statusRes = await ringFetch(`${API_BASE}/v1/devices/${DEVICE_ID}/status`, {
         headers: { Authorization: `Bearer ${token}` },
       })
 
@@ -36,14 +37,14 @@ export async function GET() {
     }
 
     // Auto-discover devices using the token
-    const res = await fetch(`${API_BASE}/v1/devices`, {
+    const res = await ringFetch(`${API_BASE}/v1/devices`, {
       headers: { Authorization: `Bearer ${token}` },
     })
 
     if (!res.ok) {
-      const error = await res.text()
+      const { stage, message } = upstreamError(res.status)
       return NextResponse.json(
-        { devices: [], error: `Device discovery failed: ${res.status} - ${error}` },
+        { devices: [], error: `Device discovery failed: ${message}`, stage },
         { status: res.status }
       )
     }
@@ -63,7 +64,7 @@ export async function GET() {
     console.error('Devices error:', error)
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Failed to fetch devices', devices: [] },
-      { status: 500 }
+      { status: error instanceof RingApiError ? (error.stage === 'timeout' ? 504 : 502) : 500 }
     )
   }
 }

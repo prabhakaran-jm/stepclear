@@ -10,6 +10,14 @@ import { ProcessorPanel } from './components/ProcessorPanel'
 import { useWebRTCStream } from './hooks/useWebRTCStream'
 import { useEventStream } from './hooks/useEventStream'
 import { useCanvasOverlay } from './hooks/useCanvasOverlay'
+import { frameCheck } from '@/lib/stream-utils'
+
+interface CapturedFrame {
+  dataUrl: string
+  width: number
+  height: number
+  capturedAt: Date
+}
 
 type RightPanelTab = 'events' | 'processors'
 type AuthMode = 'access_token' | 'refresh_token' | null
@@ -22,6 +30,8 @@ export default function Dashboard() {
   const [authMode, setAuthMode] = useState<AuthMode>(null)
   const [authError, setAuthError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [capturedFrame, setCapturedFrame] = useState<CapturedFrame | null>(null)
+  const [captureError, setCaptureError] = useState<string | null>(null)
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -57,7 +67,7 @@ export default function Dashboard() {
   }, [authMode])
 
   // Custom hooks
-  const { streamActive, streamError, startStream, stopStream } = useWebRTCStream({ videoRef, deviceId })
+  const { streamActive, starting, streamError, startStream, stopStream } = useWebRTCStream({ videoRef, deviceId })
   const { events, connected } = useEventStream({})
   const { processors, results, toggleProcessor, enabledCount } = useVideoProcessing({
     video: videoRef.current,
@@ -75,6 +85,33 @@ export default function Dashboard() {
   }, [])
 
   const isSimpleMode = authMode === 'access_token'
+
+  // Grab the current decoded video frame as a JPEG thumbnail (kept in memory only)
+  const captureFrame = () => {
+    const video = videoRef.current
+    const problem = video ? frameCheck(video.readyState, video.videoWidth, video.videoHeight) : 'Video element not ready.'
+    if (problem || !video) {
+      setCaptureError(problem)
+      return
+    }
+    try {
+      const canvas = document.createElement('canvas')
+      canvas.width = video.videoWidth
+      canvas.height = video.videoHeight
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw new Error('2D canvas context unavailable')
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+      setCapturedFrame({
+        dataUrl: canvas.toDataURL('image/jpeg', 0.85),
+        width: canvas.width,
+        height: canvas.height,
+        capturedAt: new Date(),
+      })
+      setCaptureError(null)
+    } catch (err) {
+      setCaptureError(`Frame capture failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
 
   // Loading state
   if (loading) {
@@ -117,11 +154,16 @@ export default function Dashboard() {
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
                 <button
                   onClick={startStream}
-                  disabled={!deviceId}
-                  className={`px-6 py-3 font-bold rounded-lg transition ${deviceId ? 'bg-dash-cyan text-black hover:bg-cyan-300' : 'bg-slate-600 text-slate-400 cursor-not-allowed'}`}
+                  disabled={!deviceId || starting}
+                  className={`px-6 py-3 font-bold rounded-lg transition ${deviceId && !starting ? 'bg-dash-cyan text-black hover:bg-cyan-300' : 'bg-slate-600 text-slate-400 cursor-not-allowed'}`}
                 >
-                  {deviceId ? '▶ Start Live Stream' : '⏳ Discovering device...'}
+                  {!deviceId ? '⏳ Discovering device...' : starting ? '⏳ Connecting...' : '▶ Start Live Stream'}
                 </button>
+                {starting && (
+                  <button onClick={() => stopStream()} className="text-xs text-slate-400 underline hover:text-slate-200">
+                    Cancel
+                  </button>
+                )}
                 {streamError && (
                   <p className="text-red-400 text-sm">{streamError}</p>
                 )}
@@ -132,12 +174,34 @@ export default function Dashboard() {
             )}
 
             {streamActive && (
-              <button
-                onClick={stopStream}
-                className="absolute top-3 right-3 px-3 py-1 bg-red-600 text-white text-xs rounded hover:bg-red-500"
-              >
-                ■ Stop
-              </button>
+              <div className="absolute top-3 right-3 flex gap-2">
+                <button
+                  onClick={captureFrame}
+                  className="px-3 py-1 bg-dash-cyan text-black text-xs rounded hover:bg-cyan-300"
+                >
+                  ◉ Capture Frame
+                </button>
+                <button
+                  onClick={() => stopStream()}
+                  className="px-3 py-1 bg-red-600 text-white text-xs rounded hover:bg-red-500"
+                >
+                  ■ Stop
+                </button>
+              </div>
+            )}
+
+            {(capturedFrame || captureError) && (
+              <div className="absolute bottom-3 left-3 w-60 bg-black/80 rounded p-2 text-xs">
+                {capturedFrame && (
+                  <>
+                    <img src={capturedFrame.dataUrl} alt="Captured video frame" className="w-full rounded" />
+                    <p className="mt-1 text-slate-300">
+                      {capturedFrame.width}×{capturedFrame.height} · {capturedFrame.capturedAt.toLocaleTimeString()}
+                    </p>
+                  </>
+                )}
+                {captureError && <p className="mt-1 text-red-400">{captureError}</p>}
+              </div>
             )}
           </div>
 

@@ -155,8 +155,24 @@ The app will:
 1. Auto-discover devices associated with your token
 2. Show a **Start Live Stream** button
 3. Click it to begin a WebRTC live video stream from your Ring device
+4. While streaming, click **Capture Frame** to grab the current decoded frame as a thumbnail (kept in browser memory only). It refuses with a message until the video has a decoded frame with nonzero dimensions.
 
-When the token expires, paste a fresh one from the Playground into `.env.local` and restart the server.
+When the token expires, paste a fresh one from the Playground into `.env.local` and restart the server. Ring 401/403 responses show as "Ring access token expired or invalid". The access token never leaves the server.
+
+| Failure | Behaviour | Recovery |
+|---------|-----------|----------|
+| Token expired/invalid (401/403) | Error shown under Start / device discovery | New Playground token in `.env.local`, restart |
+| Ring API slow (>10 s) or redirects | Request aborted, error shown (redirects are never followed) | Retry Start |
+| WebRTC connection fails | "Connection failed" shown, Start re-enabled | Start again; regenerate token if repeated |
+| Stop cannot delete the WHEP session | "Session cleanup failed (HTTP n)" shown | Session ids live in server memory; a dev-server restart forgets them |
+| Tab closed while streaming | Best-effort session delete (`keepalive`) | None needed |
+
+### Tests
+
+```bash
+npm test            # offline unit tests; Node built-in runner with native TS type stripping (verified on Node 24)
+npm run typecheck
+```
 
 ---
 
