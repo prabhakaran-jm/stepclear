@@ -145,14 +145,15 @@ export default function Dashboard() {
       {/* Main content */}
       <div className="flex-1 flex min-h-0">
         {/* Video section — full width in simple mode, 60% in full mode */}
-        <div className={`${isSimpleMode ? 'w-full' : 'w-[60%]'} p-4 flex flex-col overflow-y-auto`}>
+        <div className={`${isSimpleMode ? 'w-full flex flex-col lg:flex-row lg:gap-4 overflow-y-auto lg:overflow-hidden' : 'w-[60%] flex flex-col overflow-y-auto'} p-4`}>
+          <div className={isSimpleMode ? 'flex flex-col lg:w-[42%] lg:shrink-0 lg:overflow-y-auto' : 'flex-1 flex flex-col min-h-[30vh]'}>
           <p className="mb-3 text-xs text-slate-400">
             Flags potential visible obstructions on the walking or wheelchair route to a door. A person always checks in person.{' '}
             <span className="text-slate-300">
               1 Start the Ring stream · 2 Capture a frame · 3 Mark the accessible route · 4 Analyse with Amazon Bedrock · 5 Review the finding
             </span>
           </p>
-          <div className="relative flex-1 min-h-[30vh] bg-black rounded-xl overflow-hidden">
+          <div className={`relative bg-black rounded-xl overflow-hidden ${isSimpleMode ? 'w-full aspect-video min-h-[30vh] lg:min-h-0' : 'flex-1 min-h-[30vh]'}`}>
             <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-contain" />
             <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />
 
@@ -211,8 +212,11 @@ export default function Dashboard() {
             )}
           </div>
 
+          </div>
+
+          <div className={isSimpleMode ? 'lg:flex-1 lg:min-w-0 lg:overflow-y-auto' : ''}>
           {/* Accessible-route marking on the captured frame (browser-local only) */}
-          <div className="mt-3">
+          <div className="mt-3 lg:mt-0">
             <button
               onClick={() => setShowRouteEditor((v) => !v)}
               aria-expanded={showRouteEditor}
@@ -236,6 +240,8 @@ export default function Dashboard() {
           {/* Human review of the latest finding; restored from localStorage after reload */}
           <div className="mt-3">
             <ReviewPanel deviceId={deviceId} latest={latestAnalysis} />
+          </div>
+
           </div>
 
           {/* Webhook URL helper — only in full mode */}
