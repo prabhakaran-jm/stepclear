@@ -167,6 +167,17 @@ When the token expires, paste a fresh one from the Playground into `.env.local` 
 | Stop cannot delete the WHEP session | "Session cleanup failed (HTTP n)" shown | Session ids live in server memory; a dev-server restart forgets them |
 | Tab closed while streaming | Best-effort session delete (`keepalive`) | None needed |
 
+### Mark an accessible route (StepClear)
+
+1. Start the stream and click **Capture Frame**.
+2. Click **▸ Mark accessible route**, then click 3–8 points on the captured image and **Close route** (or click the first point).
+3. Drag points to adjust. Keyboard users can Tab to a point, then use the arrow keys (Shift for bigger steps), Delete to remove it and Ctrl+Z to undo.
+4. **Save** stores the route in this browser's `localStorage` under `stepclear.zone.v1:<deviceId>`. **Export JSON** and **Copy JSON** give the same typed structure (`schemaVersion`, `deviceId`, `image` size, normalised `vertices`, timestamps).
+
+Routes that cross themselves, have points outside the image or too close together, or enclose almost no area are rejected with an explanation. Points are stored as 0–1 fractions of the frame, so they stay aligned when the window resizes. A warning appears if a new frame's size or aspect ratio differs from the one the route was drawn on. It cannot detect every camera framing change.
+
+Privacy: captured frames stay in browser memory. They are never uploaded or written to storage, and only the route JSON is saved. Saved routes are per browser and per origin (`localhost` and `127.0.0.1` are separate).
+
 ### Tests
 
 ```bash

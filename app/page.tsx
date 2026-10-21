@@ -10,14 +10,9 @@ import { ProcessorPanel } from './components/ProcessorPanel'
 import { useWebRTCStream } from './hooks/useWebRTCStream'
 import { useEventStream } from './hooks/useEventStream'
 import { useCanvasOverlay } from './hooks/useCanvasOverlay'
+import { RouteZoneEditor } from './components/RouteZoneEditor'
 import { frameCheck } from '@/lib/stream-utils'
-
-interface CapturedFrame {
-  dataUrl: string
-  width: number
-  height: number
-  capturedAt: Date
-}
+import type { CapturedFrame } from '@/lib/zone'
 
 type RightPanelTab = 'events' | 'processors'
 type AuthMode = 'access_token' | 'refresh_token' | null
@@ -32,6 +27,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true)
   const [capturedFrame, setCapturedFrame] = useState<CapturedFrame | null>(null)
   const [captureError, setCaptureError] = useState<string | null>(null)
+  const [showRouteEditor, setShowRouteEditor] = useState(false)
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -145,8 +141,8 @@ export default function Dashboard() {
       {/* Main content */}
       <div className="flex-1 flex min-h-0">
         {/* Video section — full width in simple mode, 60% in full mode */}
-        <div className={`${isSimpleMode ? 'w-full' : 'w-[60%]'} p-4 flex flex-col`}>
-          <div className="relative flex-1 bg-black rounded-xl overflow-hidden">
+        <div className={`${isSimpleMode ? 'w-full' : 'w-[60%]'} p-4 flex flex-col overflow-y-auto`}>
+          <div className="relative flex-1 min-h-[30vh] bg-black rounded-xl overflow-hidden">
             <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-contain" />
             <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />
 
@@ -201,6 +197,23 @@ export default function Dashboard() {
                   </>
                 )}
                 {captureError && <p className="mt-1 text-red-400">{captureError}</p>}
+              </div>
+            )}
+          </div>
+
+          {/* Accessible-route marking on the captured frame (browser-local only) */}
+          <div className="mt-3">
+            <button
+              onClick={() => setShowRouteEditor((v) => !v)}
+              aria-expanded={showRouteEditor}
+              aria-controls="route-editor"
+              className="px-3 py-1 text-xs rounded bg-dash-card text-slate-200 hover:bg-slate-600"
+            >
+              {showRouteEditor ? '▾ Hide accessible route' : '▸ Mark accessible route'}
+            </button>
+            {showRouteEditor && (
+              <div id="route-editor" className="mt-2">
+                <RouteZoneEditor frame={capturedFrame} deviceId={deviceId} />
               </div>
             )}
           </div>
