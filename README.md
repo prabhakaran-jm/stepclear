@@ -245,6 +245,21 @@ The frame, route polygon, model bounding box and evidence rendered on the captur
 | Route drawn on a different frame size | Refused before any AWS call | Redraw and save the route on the current frame |
 | Repeated clicks | One analysis at a time, 10 s cooldown | Wait |
 
+### Review and resolve a finding (StepClear)
+
+When an analysis returns **Potential obstruction** or **Uncertain**, a **Review** card opens below the route controls.
+
+1. **Acknowledge finding.** Status changes from Open to Acknowledged.
+2. Resolve it in one of two ways. They are recorded and labelled differently:
+   - **Record my resolution:** only after ticking "I personally inspected the route and removed the obstruction". The label is *person-attested, not verified by camera*.
+   - **Simulate resident-confirmed removal (demo only):** for demos on simulated footage such as the Ring Developer Playground. The timeline actor is "Demo simulation", and the label says nothing was physically inspected or verified.
+3. **Recheck (optional):** capture a **new** frame and click Analyse. Re-analysing the same frame is ignored. A recheck that still shows a potential obstruction reopens the review. A clear recheck is recorded as "no visible obstruction detected (camera-based assessment, not proof of removal)". StepClear never marks a removal as AI-verified.
+4. **Close review** (with confirmation) deletes the review from this browser. The analysis still on screen cannot reopen it; only a newly captured frame can open a new review.
+
+The review and its timeline are restored after a page reload without another Bedrock call. They are stored in this browser's `localStorage` under `stepclear.review.v1:<deviceId>` and contain only metadata: statuses, timestamps, model and Region, and object labels with overlap scores. They never contain images, bounding boxes or model evidence text.
+
+Because the record is browser-local and editable by the user, it is a demo record, not an audit trail.
+
 ### Known dependency advisories (open)
 
 `npm audit` on 2026-10-21 reports 17 advisories (1 critical, 11 high, 5 moderate). All of them are in dependencies that existed before StepClear's Bedrock work, none in the AWS SDK:

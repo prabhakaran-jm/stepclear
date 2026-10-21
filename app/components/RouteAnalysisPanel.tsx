@@ -8,6 +8,8 @@ import type { AssessedObject, AssessmentStatus, RouteOverlap } from '@/lib/obstr
 interface RouteAnalysisPanelProps {
   frame: CapturedFrame | null
   deviceId?: string
+  /** Called once per successful analysis (used by the review workflow). */
+  onResult?: (result: AnalysisResponse, frameCapturedAt: Date) => void
 }
 
 type State =
@@ -38,7 +40,7 @@ const JPEG_PREFIX = 'data:image/jpeg;base64,'
  * Sends the captured frame to the server for Bedrock object detection, only on an explicit click.
  * The route polygon goes to this app's server for the deterministic overlap check, never to Bedrock.
  */
-export function RouteAnalysisPanel({ frame, deviceId }: RouteAnalysisPanelProps) {
+export function RouteAnalysisPanel({ frame, deviceId, onResult }: RouteAnalysisPanelProps) {
   const [state, setState] = useState<State>({ kind: 'idle' })
   const abortRef = useRef<AbortController | null>(null)
 
@@ -86,6 +88,7 @@ export function RouteAnalysisPanel({ frame, deviceId }: RouteAnalysisPanelProps)
         return
       }
       setState({ kind: 'done', result: data as AnalysisResponse, frame, zone })
+      onResult?.(data as AnalysisResponse, frame.capturedAt)
     } catch (err) {
       const aborted = err instanceof DOMException && err.name === 'AbortError'
       setState({ kind: 'error', message: aborted ? 'Analysis cancelled.' : 'Could not reach the StepClear server.' })
