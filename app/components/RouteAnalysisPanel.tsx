@@ -101,7 +101,7 @@ export function RouteAnalysisPanel({ frame, deviceId, onResult }: RouteAnalysisP
 
   return (
     <section aria-labelledby="analysis-heading" className="bg-dash-card rounded-lg p-3 text-xs text-slate-200 space-y-2">
-      <h3 id="analysis-heading" className="text-sm font-semibold">Analyse accessible route</h3>
+      <h3 id="analysis-heading" className="text-sm font-semibold">Step 4 · Analyse with Amazon Bedrock</h3>
       <p className="text-slate-400">
         Analyse sends this captured image to Amazon Bedrock (us-east-1, US cross-Region inference) for object detection, where it is
         processed under AWS service terms. Your route stays on this StepClear server. StepClear does not save captured images to S3, a

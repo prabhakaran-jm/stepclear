@@ -135,7 +135,7 @@ export function ReviewPanel({ deviceId, latest }: ReviewPanelProps) {
   if (loadError) {
     return (
       <section className="bg-dash-card rounded-lg p-3 text-xs text-slate-200 space-y-2">
-        <h3 className="text-sm font-semibold">Review</h3>
+        <h3 className="text-sm font-semibold">Step 5 · Human review</h3>
         <p className="text-red-400">{loadError}</p>
         {getStorage() && (
           <button onClick={() => { setLoadError(null); persist(emptyRecord(deviceId)) }} className="underline text-slate-300">
@@ -157,7 +157,7 @@ export function ReviewPanel({ deviceId, latest }: ReviewPanelProps) {
   return (
     <section aria-labelledby="review-heading" className="bg-dash-card rounded-lg p-3 text-xs text-slate-200 space-y-2">
       <div className="flex items-center gap-2">
-        <h3 id="review-heading" className="text-sm font-semibold">Review</h3>
+        <h3 id="review-heading" className="text-sm font-semibold">Step 5 · Human review</h3>
         <span className={`px-2 py-0.5 rounded-full font-medium ${badge.className}`}>{badge.text}</span>
       </div>
 

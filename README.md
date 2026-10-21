@@ -1,4 +1,103 @@
-# Ring API Hello World
+# StepClear — AI Doorway Accessibility Agent
+
+StepClear flags potential visible obstructions on the walking or wheelchair route to a front door. It uses a frame from a Ring camera, Amazon Bedrock object detection and a deterministic route-overlap check. A person then acknowledges and resolves each finding. The AI never declares a route safe.
+
+Built for the Amazon Developer Hackathon 2026: Ring track, AWS Builder mini challenge.
+
+## The problem
+
+A parcel, bin, bike or snow pile left on a path is a nuisance for most people. For a wheelchair user, someone with a walker or a blind resident it can block the only way out of the home, or cause a fall. Doorbell cameras already watch that path, but they alert on motion, not on whether the route is passable.
+
+**Target users:** residents with mobility or vision impairments, their carers and family, and building or property managers responsible for step-free access.
+
+## Why Ring
+
+The Ring doorbell or entrance camera is the device that already sees the doorway route. StepClear uses the Ring Partner API's live view (WHEP/WebRTC) to take a current frame on demand. Using an existing camera means no new hardware.
+
+## How it works
+
+```
+Ring camera ──WHEP/WebRTC──▶ Browser: live video ─▶ 1 Capture frame (JPEG, in memory)
+   (via this app's server;                         ─▶ 2 Mark accessible route (polygon, saved locally)
+    token stays server-side)                       ─▶ 3 Click "Analyse" (explicit consent)
+                                                          │ JPEG + route
+                                                          ▼
+                              Next.js server route /api/analyze (127.0.0.1 only)
+                                ├─ validates JPEG, size, route, device
+                                ├─ Amazon Bedrock Converse ── JPEG + detection prompt only ──▶ Nova 2 Lite
+                                │                         ◀── objects + boxes (0–1000 grid) ──┘
+                                ├─ strict schema check of the model reply
+                                └─ deterministic box ∩ route-polygon geometry ─▶ status
+                                                          │
+Browser ◀─ status, boxes drawn on the frame, evidence ────┘
+   └─ 4 Human review: acknowledge → resolve (person-attested or demo-only) → optional recheck on a new frame
+```
+
+| Stage | What happens | Where |
+|---|---|---|
+| **Ring integration** | Live view over the Ring Partner API WHEP endpoint. The server creates and deletes WHEP sessions, and the browser only gets an opaque session ID. | `app/api/ring/stream/route.ts`, `app/hooks/useWebRTCStream.ts` |
+| **Frame capture** | The current decoded video frame is copied to a JPEG in browser memory. | `app/page.tsx` |
+| **Accessible route** | The user draws a 3–8 point polygon, which is validated (no self-crossing, minimum area) and stored as normalised coordinates. | `lib/zone.ts`, `app/components/RouteZoneEditor.tsx` |
+| **Bedrock detection** | Amazon Nova 2 Lite through the Bedrock Converse API (AWS SDK for JavaScript v3), US geo inference profile `us.amazon.nova-2-lite-v1:0`. It returns only object labels, bounding boxes, confidence and short evidence. The route is never sent to the model. | `app/api/analyze/route.ts`, `lib/analysis.ts` |
+| **Deterministic assessment** | Code, not the model, decides overlap. It computes box ∩ route-polygon area in pixels (Sutherland–Hodgman clipping) and adds a 2% edge margin. Poor images and unreliable boxes give **Uncertain**, never a clear result. | `lib/obstruction.ts` |
+| **Human review** | Acknowledge, then resolve either as person-attested removal or as a clearly labelled demo simulation. An optional recheck must use a newly captured frame. A timeline survives reload. | `lib/review.ts`, `app/components/ReviewPanel.tsx` |
+
+The outcomes are **Potential obstruction**, **Uncertain** and **No visible obstruction detected in this frame**. Every outcome is a camera-based assessment that a person must check. Details follow in [Mark an accessible route](#mark-an-accessible-route-stepclear), [Analyse the route with Amazon Bedrock](#analyse-the-route-with-amazon-bedrock-stepclear) and [Review and resolve a finding](#review-and-resolve-a-finding-stepclear).
+
+## Run it yourself (judges and reviewers)
+
+You need your **own** credentials. None are included in this repository, and none of the author's can be used.
+
+| Prerequisite | Used for | Required? |
+|---|---|---|
+| Node.js 24 (verified on 24.18). Unit tests use Node's built-in TypeScript type stripping. | App, tests | Yes |
+| A Ring Developer Playground access token ([generate one](https://developer.amazon.com/ring/console/playground); it expires after about 30 minutes) | Live stream and frame capture | Yes |
+| An AWS account where Amazon Bedrock can invoke Nova 2 Lite in `us-east-1`, plus a named AWS CLI profile (IAM Identity Center/SSO recommended) | The Analyse step only | Optional; without it, Analyse shows a clear configuration error |
+
+```bash
+git clone <this repository> stepclear && cd stepclear
+npm ci
+cp .env.example .env.local
+# edit .env.local: set RING_ACCESS_TOKEN=<your Playground token>
+#   and, for Bedrock analysis, STEPCLEAR_AWS_PROFILE=<your profile name>
+aws sso login --profile <your profile name>   # only for the Analyse step
+npm run dev                                    # serves http://127.0.0.1:3000 only
+npm test                                       # 82 offline unit tests, no credentials or network needed
+```
+
+Then open `http://127.0.0.1:3000` and follow the on-screen steps 1–5. The least-privilege IAM policy for the Bedrock profile is in [AWS setup](#aws-setup). Each Analyse click is one billable Bedrock request. The server allows one request at a time, with a 10-second cooldown.
+
+## Security and privacy
+
+- **Ring token:** stays on the server. Ring API calls use timeouts and never follow redirects.
+- **AWS identity:** the server uses only the profile named in `STEPCLEAR_AWS_PROFILE`, through `fromIni`. It ignores `AWS_PROFILE`, never falls back to another identity, and refuses to run if access keys are set in its environment. Bedrock is called only from the server, never from the browser.
+- **Images:** a frame leaves the browser only when you click Analyse. It goes to Amazon Bedrock and is processed under AWS service terms. StepClear does not save images to S3, a database or disk, and logs only metadata (status, object count, latency, AWS error name).
+- **Model output:** treated as untrusted. It is checked against a strict schema, a malformed reply produces an error rather than a guess, and model text is rendered only as text.
+- **Local storage:** the route and the review record (metadata only) live in the browser's `localStorage`.
+- **Local-only:** the dev and start servers bind to `127.0.0.1`. The API routes have no authentication, so do not expose them publicly.
+
+## Known limitations
+
+- **One frame:** each analysis judges a single frame. It cannot see objects hidden from the camera, and it cannot judge surface hazards such as ice or a step.
+- **Fixed camera:** the route assumes the camera view doesn't change. A size or aspect change triggers a warning, but a pan or zoom is not detected.
+- **Detection accuracy:** this depends on Nova 2 Lite and has been checked on a single live frame (a cardboard box with an 80% overlap score). Accuracy across scenes, lighting and weather has not been measured.
+- **Local, single user:** the review record is browser-local and user-editable, so it is a demo record, not an audit trail. Server state such as WHEP sessions and the request cooldown lives in one process.
+- **Dependency advisories:** these are open in the existing dependencies, including a critical one in `next` 15.5.18. See [Known dependency advisories](#known-dependency-advisories-open).
+
+## Attribution and licence
+
+StepClear is built on Amazon's [Ring API Hello World](https://github.com/AmazonAppDev/ring-api-helloworld) sample, which is MIT licensed (Copyright (c) 2026 Amazon; see [LICENSE](LICENSE)). The StepClear additions include:
+- frame capture and the secure WHEP session lifecycle;
+- the route editor;
+- Bedrock analysis and the obstruction geometry;
+- the human review workflow;
+- the tests.
+
+They are distributed under the same licence. The sample's original documentation follows unchanged below, apart from the StepClear sections added within it.
+
+---
+
+# Developer guide (from the Ring API Hello World sample)
 
 Get started with the [Ring Partner API](https://developer.amazon.com/docs/ring/api-documentation.html) — explore device APIs from your terminal and stream live video in your browser.
 
@@ -170,7 +269,7 @@ When the token expires, paste a fresh one from the Playground into `.env.local` 
 ### Mark an accessible route (StepClear)
 
 1. Start the stream and click **Capture Frame**.
-2. Click **▸ Mark accessible route**, then click 3–8 points on the captured image and **Close route** (or click the first point).
+2. Click **▸ Step 3–4: Mark and analyse the accessible route**, then click 3–8 points on the captured image and **Close route** (or click the first point).
 3. Drag points to adjust. Keyboard users can Tab to a point, then use the arrow keys (Shift for bigger steps), Delete to remove it and Ctrl+Z to undo.
 4. **Save** stores the route in this browser's `localStorage` under `stepclear.zone.v1:<deviceId>`. **Export JSON** and **Copy JSON** give the same typed structure (`schemaVersion`, `deviceId`, `image` size, normalised `vertices`, timestamps).
 
@@ -247,7 +346,7 @@ The frame, route polygon, model bounding box and evidence rendered on the captur
 
 ### Review and resolve a finding (StepClear)
 
-When an analysis returns **Potential obstruction** or **Uncertain**, a **Review** card opens below the route controls.
+When an analysis returns **Potential obstruction** or **Uncertain**, a **Step 5 · Human review** card opens below the route controls.
 
 1. **Acknowledge finding.** Status changes from Open to Acknowledged.
 2. Resolve it in one of two ways. They are recorded and labelled differently:
