@@ -12,6 +12,7 @@ import { useEventStream } from './hooks/useEventStream'
 import { useCanvasOverlay } from './hooks/useCanvasOverlay'
 import { RouteZoneEditor } from './components/RouteZoneEditor'
 import { RouteAnalysisPanel } from './components/RouteAnalysisPanel'
+import { ReviewPanel, type LatestAnalysis } from './components/ReviewPanel'
 import { frameCheck } from '@/lib/stream-utils'
 import type { CapturedFrame } from '@/lib/zone'
 
@@ -29,6 +30,7 @@ export default function Dashboard() {
   const [capturedFrame, setCapturedFrame] = useState<CapturedFrame | null>(null)
   const [captureError, setCaptureError] = useState<string | null>(null)
   const [showRouteEditor, setShowRouteEditor] = useState(false)
+  const [latestAnalysis, setLatestAnalysis] = useState<LatestAnalysis | null>(null)
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -215,9 +217,18 @@ export default function Dashboard() {
             {showRouteEditor && (
               <div id="route-editor" className="mt-2 space-y-3">
                 <RouteZoneEditor frame={capturedFrame} deviceId={deviceId} />
-                <RouteAnalysisPanel frame={capturedFrame} deviceId={deviceId} />
+                <RouteAnalysisPanel
+                  frame={capturedFrame}
+                  deviceId={deviceId}
+                  onResult={(result, frameCapturedAt) => setLatestAnalysis({ result, frameCapturedAt })}
+                />
               </div>
             )}
+          </div>
+
+          {/* Human review of the latest finding; restored from localStorage after reload */}
+          <div className="mt-3">
+            <ReviewPanel deviceId={deviceId} latest={latestAnalysis} />
           </div>
 
           {/* Webhook URL helper — only in full mode */}

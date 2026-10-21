@@ -6,7 +6,7 @@
     "dev": "next dev -H 127.0.0.1 -p 3000",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3000",
-    "test": "node --test lib/stream-utils.test.ts lib/zone.test.ts lib/obstruction.test.ts lib/analysis.test.ts",
+    "test": "node --test lib/stream-utils.test.ts lib/zone.test.ts lib/obstruction.test.ts lib/analysis.test.ts lib/review.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
