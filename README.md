@@ -149,7 +149,7 @@ RING_ACCESS_TOKEN=eyJ...paste_your_token_here
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open [http://localhost:3000](http://localhost:3000) in your browser. The dev and start servers bind to `127.0.0.1` only, because the API routes have no authentication and the analysis route can incur AWS charges.
 
 The app will:
 1. Auto-discover devices associated with your token
@@ -176,7 +176,84 @@ When the token expires, paste a fresh one from the Playground into `.env.local` 
 
 Routes that cross themselves, have points outside the image or too close together, or enclose almost no area are rejected with an explanation. Points are stored as 0–1 fractions of the frame, so they stay aligned when the window resizes. A warning appears if a new frame's size or aspect ratio differs from the one the route was drawn on. It cannot detect every camera framing change.
 
-Privacy: captured frames stay in browser memory. They are never uploaded or written to storage, and only the route JSON is saved. Saved routes are per browser and per origin (`localhost` and `127.0.0.1` are separate).
+Privacy: the route editor keeps captured frames in browser memory. It never uploads or stores them; only the route JSON is saved. Saved routes are per browser and per origin (`localhost` and `127.0.0.1` are separate).
+
+### Analyse the route with Amazon Bedrock (StepClear)
+
+After saving a route, click **Analyse accessible route**. Nothing is sent until you click. The click sends:
+
+- **To Amazon Bedrock:** only the captured JPEG and fixed object-detection instructions. The model is Amazon Nova 2 Lite via the US geo inference profile `us.amazon.nova-2-lite-v1:0`, called from `us-east-1`; AWS may process the request in us-east-1, us-east-2 or us-west-2 under AWS service terms.
+- **To this app's server only:** the saved route polygon, used for the overlap check. It is never sent to Bedrock.
+
+StepClear does not save captured images to S3, a database or disk, and its logs hold only metadata (status, object count, latency, AWS error name).
+
+The model only finds objects and their bounding boxes. This app's code then compares each box with the route:
+
+| Result | Meaning |
+|---|---|
+| **Potential obstruction** | Good image, and at least one reliably located object (high/medium confidence) overlaps the route |
+| **Uncertain** | Poor or unusable image (even if objects overlap), or an object that only possibly touches the route (low confidence, a thin overlap, near the edge) or could not be located reliably |
+| **No visible obstruction detected** | Good image, and no detected object overlaps or is near the route |
+
+Every result is a camera-based assessment. A person must check the route before relying on it.
+
+**Overlap score.** The percentage shown per object is a geometric overlap score, not a probability or confidence: the area where the object's bounding box and the route polygon intersect, divided by the smaller of the two areas (computed in image pixels). A small parcel fully inside the route and a large object covering the whole route both score 100%. An object needs a score of at least 5% and high or medium model confidence to count as a reliable overlap. A box that touches the route or lies within 2% of the frame diagonal of it counts only as "possibly touches".
+
+**Reading the overlay.** The route is drawn in cyan. Each bounding box comes from the model, and its outline shows the deterministic result: solid red for an overlap, dashed amber for a possible touch, grey for not on the route. Objects whose box failed validation (for example a near-full-frame box) are not drawn. They are listed as "location unreliable" with the reason.
+
+**Live acceptance (G4, 2026-10-21).** One user-initiated analysis of a real Ring Developer Playground frame. Result as reported by the tester:
+
+| Field | Value |
+|---|---|
+| Model / Region | `us.amazon.nova-2-lite-v1:0` / `us-east-1` |
+| Latency | 3015 ms |
+| Image quality | good |
+| Cardboard box | high confidence, overlap score 80% (overlaps route) |
+| Snow pile | high confidence, full-frame box rejected (location unreliable) |
+| Overall | Potential obstruction |
+
+The frame, route polygon, model bounding box and evidence rendered on the captured image. The frame and model reply were not stored.
+
+#### AWS setup
+
+1. Create a dedicated AWS identity for StepClear (an IAM Identity Center permission set or role is preferred) with only this policy (replace `<ACCOUNT>`; confirm the destination Regions with `aws bedrock get-inference-profile --inference-profile-identifier us.amazon.nova-2-lite-v1:0`):
+
+   ```json
+   { "Version": "2012-10-17", "Statement": [
+     { "Effect": "Allow", "Action": "bedrock:InvokeModel",
+       "Resource": "arn:aws:bedrock:us-east-1:<ACCOUNT>:inference-profile/us.amazon.nova-2-lite-v1:0" },
+     { "Effect": "Allow", "Action": "bedrock:InvokeModel",
+       "Resource": ["arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-2-lite-v1:0",
+                    "arn:aws:bedrock:us-east-2::foundation-model/amazon.nova-2-lite-v1:0",
+                    "arn:aws:bedrock:us-west-2::foundation-model/amazon.nova-2-lite-v1:0"],
+       "Condition": { "StringEquals": { "bedrock:InferenceProfileArn":
+         "arn:aws:bedrock:us-east-1:<ACCOUNT>:inference-profile/us.amazon.nova-2-lite-v1:0" } } }
+   ]}
+   ```
+
+2. Configure it as a named profile (for example `aws configure sso --profile stepclear`) and sign in with `aws sso login --profile stepclear`.
+3. In `.env.local`, set `STEPCLEAR_AWS_PROFILE=stepclear` (see `.env.example`). The server uses only this profile: it ignores `AWS_PROFILE`, never falls back to another identity, and refuses to run if AWS access keys are set in its environment.
+4. Restart `npm run dev`.
+
+| Failure | Behaviour | Recovery |
+|---------|-----------|----------|
+| `STEPCLEAR_AWS_PROFILE` unset, or AWS keys in the server environment | "aws_config" error, no AWS call | Set the profile in `.env.local` / remove the keys, restart |
+| SSO session expired or profile missing | "aws_auth": credentials missing or expired | `aws sso login --profile stepclear` |
+| Identity lacks permission | "aws_access_denied" | Fix the IAM policy above |
+| Bedrock slow (>30 s), throttled or unavailable | Request aborted / "throttled" / "upstream" error | Retry later |
+| Model reply malformed, cut short or off-schema | "model_output_invalid"; no assessment is shown | Retry; nothing is guessed from a bad reply |
+| Route drawn on a different frame size | Refused before any AWS call | Redraw and save the route on the current frame |
+| Repeated clicks | One analysis at a time, 10 s cooldown | Wait |
+
+### Known dependency advisories (open)
+
+`npm audit` on 2026-10-21 reports 17 advisories (1 critical, 11 high, 5 moderate). All of them are in dependencies that existed before StepClear's Bedrock work, none in the AWS SDK:
+
+- **Critical:** `next` 15.5.18 (Server Actions denial of service).
+- **High:** `postcss`, `tailwindcss` (via `chokidar` → `braces`/`micromatch`), `fast-glob`, `browserslist`, `fast-uri`, `nanoid`, `sharp`, `source-map-js`.
+- **Moderate:** `ajv`, `baseline-browser-mapping`, `postcss-selector-parser`, `protobufjs`, `yaml`.
+
+They are recorded for a dedicated upgrade. Until then the app runs only on `127.0.0.1`.
 
 ### Tests
 
@@ -228,6 +305,9 @@ Do not set both `RING_ACCESS_TOKEN` and `RING_REFRESH_TOKEN` — the app will sh
 | `NEXT_PUBLIC_RING_DEVICE_ID` | Device ID (skips auto-discovery) | No |
 | `NEXT_PUBLIC_RING_DEVICE_NAME` | Display name for the device | No |
 | `RING_WEBHOOK_SECRET` | Bearer token for [webhook auth](https://developer.amazon.com/docs/ring/notifications.html) | No |
+| `STEPCLEAR_AWS_PROFILE` | AWS profile name used for Bedrock route analysis (never a key) | Only for route analysis |
+| `BEDROCK_REGION` | Bedrock Region (default `us-east-1`) | No |
+| `BEDROCK_MODEL_ID` | Model or inference profile ID (default `us.amazon.nova-2-lite-v1:0`) | No |
 
 ---
 
