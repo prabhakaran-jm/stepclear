@@ -9,9 +9,9 @@ interface HeaderProps {
 export function Header({ connected, enabledCount, simpleMode }: HeaderProps) {
   return (
     <header className="bg-dash-panel border-b border-slate-700 px-4 py-2 flex items-center justify-between shrink-0">
-      <div className="flex items-center gap-3">
-        <span className="text-xl">📡</span>
-        <h1 className="text-lg font-bold text-white">Live Detection Dashboard</h1>
+      <div className="flex items-baseline gap-3">
+        <h1 className="text-lg font-bold text-white">StepClear</h1>
+        <span className="text-sm text-slate-400">AI Doorway Accessibility Agent</span>
       </div>
       {!simpleMode && (
         <div className="flex items-center gap-3">

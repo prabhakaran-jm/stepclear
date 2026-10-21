@@ -145,6 +145,12 @@ export default function Dashboard() {
       <div className="flex-1 flex min-h-0">
         {/* Video section — full width in simple mode, 60% in full mode */}
         <div className={`${isSimpleMode ? 'w-full' : 'w-[60%]'} p-4 flex flex-col overflow-y-auto`}>
+          <p className="mb-3 text-xs text-slate-400">
+            Flags potential visible obstructions on the walking or wheelchair route to a door. A person always checks in person.{' '}
+            <span className="text-slate-300">
+              1 Start the Ring stream · 2 Capture a frame · 3 Mark the accessible route · 4 Analyse with Amazon Bedrock · 5 Review the finding
+            </span>
+          </p>
           <div className="relative flex-1 min-h-[30vh] bg-black rounded-xl overflow-hidden">
             <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-contain" />
             <canvas ref={canvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />
@@ -212,7 +218,7 @@ export default function Dashboard() {
               aria-controls="route-editor"
               className="px-3 py-1 text-xs rounded bg-dash-card text-slate-200 hover:bg-slate-600"
             >
-              {showRouteEditor ? '▾ Hide accessible route' : '▸ Mark accessible route'}
+              {showRouteEditor ? '▾ Hide route and analysis' : '▸ Step 3–4: Mark and analyse the accessible route'}
             </button>
             {showRouteEditor && (
               <div id="route-editor" className="mt-2 space-y-3">
