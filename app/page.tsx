@@ -107,6 +107,7 @@ export default function Dashboard() {
         capturedAt: new Date(),
       })
       setCaptureError(null)
+      setShowRouteEditor(true) // reveal the next step; the editor reloads any saved route on mount
     } catch (err) {
       setCaptureError(`Frame capture failed: ${err instanceof Error ? err.message : String(err)}`)
     }
