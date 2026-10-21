@@ -11,6 +11,7 @@ import { useWebRTCStream } from './hooks/useWebRTCStream'
 import { useEventStream } from './hooks/useEventStream'
 import { useCanvasOverlay } from './hooks/useCanvasOverlay'
 import { RouteZoneEditor } from './components/RouteZoneEditor'
+import { RouteAnalysisPanel } from './components/RouteAnalysisPanel'
 import { frameCheck } from '@/lib/stream-utils'
 import type { CapturedFrame } from '@/lib/zone'
 
@@ -212,8 +213,9 @@ export default function Dashboard() {
               {showRouteEditor ? '▾ Hide accessible route' : '▸ Mark accessible route'}
             </button>
             {showRouteEditor && (
-              <div id="route-editor" className="mt-2">
+              <div id="route-editor" className="mt-2 space-y-3">
                 <RouteZoneEditor frame={capturedFrame} deviceId={deviceId} />
+                <RouteAnalysisPanel frame={capturedFrame} deviceId={deviceId} />
               </div>
             )}
           </div>

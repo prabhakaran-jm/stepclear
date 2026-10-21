@@ -43,7 +43,8 @@ function getStorage(): ZoneStorage | null {
 
 /**
  * Draw, edit, validate and save an accessible-route polygon over a captured frame.
- * Everything stays in the browser: the frame is never stored or sent anywhere.
+ * The editor itself makes no network calls and never stores the frame. RouteAnalysisPanel sends the
+ * frame to the server (and on to Bedrock) only when the user clicks Analyse.
  */
 export function RouteZoneEditor({ frame, deviceId }: RouteZoneEditorProps) {
   const [vertices, setVertices] = useState<NormPoint[]>([])
